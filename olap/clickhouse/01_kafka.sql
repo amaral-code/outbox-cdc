@@ -20,6 +20,8 @@ settings kafka_broker_list = 'redpanda:29092',
          kafka_format = 'JSONEachRow',
          kafka_num_consumers = 1,
          kafka_handle_error_mode = 'stream',      -- mensagem ruim vai para _error, não trava o consumo
+         kafka_flush_interval_ms = 500,           -- padrão é 7,5 s: dominava a latência ponta a ponta
+         kafka_max_block_size = 65536,
          date_time_input_format = 'best_effort';  -- aceita o ISO-8601 com fuso que o Postgres gera
 
 -- Mensagens que não parsearam: ficam guardadas com offset para investigar, em vez de sumir.
