@@ -1,0 +1,44 @@
+name: e2e
+
+# A stack inteira num runner: Postgres -> Debezium -> Redpanda -> ClickHouse.
+# Critério de aceite: 50 mil pedidos, reconciliação com divergência zero, latência p95 < 5 s
+# e evolução de schema sem parar o pipeline.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  OLTP_DSN: postgresql://app:app@localhost:5434/pedidos
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt
+      - run: make lint
+      - name: stack (compose up --wait, migrações até a 0004, conector)
+        run: |
+          docker compose up -d --wait
+          # a 0005 é aplicada pelo teste de evolução de schema, com tráfego rodando
+          python oltp/migrar.py up 0004
+          make conector
+      - name: testes do OLTP
+        run: make test
+      - name: 50 mil pedidos + reconciliação
+        run: make e2e
+      - name: latência ponta a ponta
+        run: make latencia
+      - name: evolução de schema com o pipeline no ar
+        run: ./tests/e2e/evolucao_schema.sh
+      - name: logs da stack
+        if: failure()
+        run: docker compose logs --tail 200

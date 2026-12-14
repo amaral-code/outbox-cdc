@@ -1,6 +1,7 @@
 """Aplica as migrações de oltp/migrations no formato do dbmate (-- migrate:up / -- migrate:down).
 
     python oltp/migrar.py            # up de tudo que falta
+    python oltp/migrar.py up 0004    # up só até a 0004
     python oltp/migrar.py down 1     # desfaz a última
 
 Cada migração roda numa transação e fica registrada em public.schema_migrations, com o
@@ -32,9 +33,10 @@ def main(argv: list[str]) -> int:
         feitas = {v for (v,) in conn.execute("select version from public.schema_migrations").fetchall()}
         arquivos = sorted(PASTA.glob("*.sql"))
         if direcao == "up":
+            alvo = argv[1] if len(argv) > 1 else "9999"
             for arq in arquivos:
                 versao = arq.name.split("_", 1)[0]
-                if versao in feitas:
+                if versao in feitas or versao > alvo:
                     continue
                 with conn.transaction():
                     conn.execute(secoes(arq)[0])
