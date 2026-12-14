@@ -39,6 +39,10 @@ jobs:
         run: make latencia
       - name: evolução de schema com o pipeline no ar
         run: ./tests/e2e/evolucao_schema.sh
+      - name: runbook de slot invalidado (perde eventos, acusa, reemite, reconcilia)
+        run: |
+          python oltp/migrar.py
+          ./chaos/perder_slot.sh
       - name: logs da stack
         if: failure()
         run: docker compose logs --tail 200
