@@ -39,6 +39,8 @@ services:
 
   # one-shot: o tópico nasce com 6 partições ANTES de qualquer produtor ou consumidor; senão o
   # auto-create do broker o criaria com 1. A chave é o order_id: a ordem é garantida por pedido.
+  # write.caching=false: o modo dev-container liga cache de escrita (ack antes do fsync); um
+  # SIGKILL no broker perdia mensagens já confirmadas e o consumidor relia o tópico (ADR 0004).
   topicos:
     image: redpandadata/redpanda:v24.2.7
     depends_on:
@@ -46,8 +48,8 @@ services:
     entrypoint: ["/bin/bash", "-c"]
     command:
       - >-
-        rpk topic create orders.events -p 6 -r 1 -c retention.ms=604800000 --brokers redpanda:29092
-        || rpk topic describe orders.events --brokers redpanda:29092
+        rpk topic create orders.events -p 6 -r 1 -c retention.ms=604800000 -c write.caching=false --brokers redpanda:29092
+        || rpk topic alter-config orders.events --set write.caching=false --brokers redpanda:29092
     restart: "no"
 
   connect:
@@ -64,6 +66,12 @@ services:
       CONFIG_STORAGE_REPLICATION_FACTOR: 1
       OFFSET_STORAGE_REPLICATION_FACTOR: 1
       STATUS_STORAGE_REPLICATION_FACTOR: 1
+      # padrão 5 min: o worker que perde o broker espera um colega voltar antes de reatribuir a
+      # task. Com um worker só, isso era 5 min de pipeline parado depois do broker já de volta.
+      CONNECT_SCHEDULED_REBALANCE_MAX_DELAY_MS: 10000
+      # padrão 60 s: depois de um SIGKILL o Debezium reenvia tudo desde o último offset gravado.
+      # 5 s encolhe a rajada de duplicatas que o ReplacingMergeTree precisa absorver (ADR 0002).
+      OFFSET_FLUSH_INTERVAL_MS: 5000
     ports: ["8083:8083"]
     healthcheck:
       test: ["CMD-SHELL", "curl -fs localhost:8083/connectors > /dev/null"]
