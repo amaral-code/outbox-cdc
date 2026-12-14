@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 export OLTP_DSN ?= postgresql://app:app@localhost:5434/pedidos
 
-.PHONY: help up down migrar conector stack trafego reconciliar latencia e2e test lint
+.PHONY: help up down migrar conector stack trafego reconciliar latencia e2e test lint wal caos
 
 help:       ## lista os alvos
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/\t/'
@@ -36,6 +36,12 @@ latencia:   ## p95 commit -> ClickHouse a ~500 eventos/s (falha acima de 5 s)
 e2e:        ## critério de aceite: 50 mil pedidos, reconciliação com divergência zero
 	python traffic/gerar.py --taxa 1000 --pedidos 50000 --atraso 2
 	python reconciler/reconciliar.py --desde 3h --atraso 30 --esperar 180
+
+wal:        ## retenção de WAL por slot; sai com 1 acima de LIMITE_MB (padrão 1024)
+	./ops/vigiar_wal.sh
+
+caos:       ## derruba SERVICO (connect|redpanda) por SEGUNDOS com tráfego e reconcilia
+	./chaos/derrubar.sh $(or $(SERVICO),connect) $(or $(SEGUNDOS),120)
 
 test:       ## testes (precisam do Postgres no ar)
 	pytest -q tests
