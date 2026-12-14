@@ -37,11 +37,24 @@ services:
       interval: 3s
       retries: 40
 
+  # one-shot: o tópico nasce com 6 partições ANTES de qualquer produtor ou consumidor; senão o
+  # auto-create do broker o criaria com 1. A chave é o order_id: a ordem é garantida por pedido.
+  topicos:
+    image: redpandadata/redpanda:v24.2.7
+    depends_on:
+      redpanda: { condition: service_healthy }
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - >-
+        rpk topic create orders.events -p 6 -r 1 -c retention.ms=604800000 --brokers redpanda:29092
+        || rpk topic describe orders.events --brokers redpanda:29092
+    restart: "no"
+
   connect:
     image: debezium/connect:2.7.3.Final
     depends_on:
       postgres: { condition: service_healthy }
-      redpanda: { condition: service_healthy }
+      topicos: { condition: service_completed_successfully }
     environment:
       BOOTSTRAP_SERVERS: redpanda:29092
       GROUP_ID: outbox-cdc
@@ -56,3 +69,19 @@ services:
       test: ["CMD-SHELL", "curl -fs localhost:8083/connectors > /dev/null"]
       interval: 3s
       retries: 60
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8
+    depends_on:
+      topicos: { condition: service_completed_successfully }
+    environment:
+      CLICKHOUSE_USER: olap
+      CLICKHOUSE_PASSWORD: olap
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    ports: ["8123:8123", "9000:9000"]
+    volumes:
+      - ./olap/clickhouse:/docker-entrypoint-initdb.d:ro   # DDL na primeira subida, em ordem
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- localhost:8123/ping | grep -q Ok"]
+      interval: 3s
+      retries: 40
