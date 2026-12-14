@@ -1,0 +1,4 @@
+psycopg[binary]>=3.2,<4
+clickhouse-connect>=0.7
+pytest>=8
+ruff==0.16.9
