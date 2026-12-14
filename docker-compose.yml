@@ -10,7 +10,7 @@ services:
       - -c
       - max_wal_senders=4
       - -c
-      - max_slot_wal_keep_size=4GB   # teto de segurança: o slot nunca enche o disco (ADR 0003)
+      - max_slot_wal_keep_size=4GB   # teto de segurança: o slot nunca enche o disco (ADR 0004)
     environment:
       POSTGRES_USER: app
       POSTGRES_PASSWORD: app

@@ -83,9 +83,13 @@ class Gerador:
     def criar(self, cur: psycopg.Cursor) -> None:
         itens = [{"sku": f"SKU-{random.randint(1, 5000):05d}", "quantity": random.randint(1, 4),
                   "price_cents": random.randint(500, 50_000)} for _ in range(random.randint(1, 5))]
-        order_id = cur.execute(
-            "select app.criar_pedido(%s, %s)", (random.choice(self.clientes), json.dumps(itens))
-        ).fetchall()[0][0]
+        cliente = random.choice(self.clientes)
+        if self.a.cupom and random.random() < self.a.cupom:  # só depois da migração 0005
+            cupom = random.choice(["NATAL10", "FRETEGRATIS", "VOLTA15"])
+            order_id = cur.execute("select app.criar_pedido(%s, %s, p_coupon => %s)",
+                                   (cliente, json.dumps(itens), cupom)).fetchall()[0][0]
+        else:
+            order_id = cur.execute("select app.criar_pedido(%s, %s)", (cliente, json.dumps(itens))).fetchall()[0][0]
         if random.random() < self.a.cancelamento:
             self.agenda.agendar(Transicao(self._depois(self.a.atraso), order_id, "cancelled"))
         else:
@@ -142,6 +146,7 @@ def main() -> None:
     p.add_argument("--duracao", type=float, default=0, help="para de criar depois de N segundos (0 = sem limite)")
     p.add_argument("--cancelamento", type=float, default=0.1, help="fração de pedidos cancelados")
     p.add_argument("--atraso", type=float, default=3.0, help="atraso máximo (s) entre transições de um pedido")
+    p.add_argument("--cupom", type=float, default=0, help="fração de pedidos com cupom (exige a migração 0005)")
     p.add_argument("--workers", type=int, default=8)
     p.add_argument("--clientes", type=int, default=5000)
     p.add_argument("--seed", type=int, default=42)
